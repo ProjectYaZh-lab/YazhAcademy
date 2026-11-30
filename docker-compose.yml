@@ -1,0 +1,72 @@
+name: yazh-academy
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "${YAZH_BIND:-127.0.0.1}:${YAZH_PORT:-8765}:8080"
+    volumes:
+      - ./deployment/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      academy:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /data
+      - /config
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
+  academy:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    expose: ["8000"]
+    environment:
+      YAZH_DATA: /srv/yazh-academy/data
+      YAZH_TRUST_PROXY_CLIENT_IP: "1"
+      YAZH_MAX_UPLOAD_MB: ${YAZH_MAX_UPLOAD_MB:-512}
+      YAZH_IMPORT_LIMIT_MB: ${YAZH_IMPORT_LIMIT_MB:-512}
+      YAZH_ALLOW_EXTERNAL_IMPORT: ${YAZH_ALLOW_EXTERNAL_IMPORT:-0}
+      YAZH_ENABLE_YOUTUBE_DOWNLOAD: ${YAZH_ENABLE_YOUTUBE_DOWNLOAD:-0}
+      YAZH_MIN_FREE_RATIO: ${YAZH_MIN_FREE_RATIO:-0.10}
+      YAZH_MIN_FREE_MB: ${YAZH_MIN_FREE_MB:-1024}
+    volumes:
+      - ${YAZH_STORAGE:-./storage}:/srv/yazh-academy/data
+    user: "${YAZH_UID:-1000}:${YAZH_GID:-1000}"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/v1/system/status',timeout=5)"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["python", "-m", "worker.main"]
+    restart: unless-stopped
+    environment:
+      YAZH_DATA: /srv/yazh-academy/data
+      YAZH_TRUST_PROXY_CLIENT_IP: "1"
+      YAZH_MAX_UPLOAD_MB: ${YAZH_MAX_UPLOAD_MB:-512}
+      YAZH_IMPORT_LIMIT_MB: ${YAZH_IMPORT_LIMIT_MB:-512}
+      YAZH_ALLOW_EXTERNAL_IMPORT: ${YAZH_ALLOW_EXTERNAL_IMPORT:-0}
+      YAZH_ENABLE_YOUTUBE_DOWNLOAD: ${YAZH_ENABLE_YOUTUBE_DOWNLOAD:-0}
+      YAZH_MIN_FREE_RATIO: ${YAZH_MIN_FREE_RATIO:-0.10}
+      YAZH_MIN_FREE_MB: ${YAZH_MIN_FREE_MB:-1024}
+    volumes:
+      - ${YAZH_STORAGE:-./storage}:/srv/yazh-academy/data
+    user: "${YAZH_UID:-1000}:${YAZH_GID:-1000}"
+    depends_on:
+      academy:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
